@@ -2,6 +2,16 @@
 
 Offline pocket desktop app for document shadow removal using a 4-Channel Hybrid ONNX model, perspective auto-crop, live Before/After comparison, OCR readability check, and batch PNG/PDF/ZIP export.
 
+> This application is part of the **Final Project** for the **Pengolahan Citra dan Visi Komputer (EF234517)** course, Informatics Department, **Institut Teknologi Sepuluh Nopember (ITS)**.
+
+| Name | NRP |
+| :--- | :--- |
+| Mitra Partogi | `5025241017` |
+| Zulkarnaen Ramdhani | `5025241043` |
+| Mochammad Irfan Sandy | `5025241127` |
+| Isabella Sienna Sulisthio | `5025241199` |
+| Raziq Danish Safaraz | `5025241258` |
+
 ## Features
 
 - **Interactive Auto-Crop & Perspective Warp**: Automatic 4-corner document detection with manual 60 FPS corner dragging and a 2.4x precision loupe.
