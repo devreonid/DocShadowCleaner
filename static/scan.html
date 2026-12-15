@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>DocShadow Cleaner</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="landing-bg" aria-hidden="true">
+    <span class="blob blob-a"></span>
+    <span class="blob blob-b"></span>
+    <span class="blob blob-c"></span>
+  </div>
+  <div class="pocket-shell" id="pocketShell">
+    <!-- 1. Slim Top Bar -->
+    <header class="top-bar">
+      <button type="button" class="brand" id="btnHome" title="Back to home">
+        <span class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <path d="M9.5 14.5l1.5-3 1.5 3 3 1.5-3 1.5-1.5 3-1.5-3-3-1.5z"></path>
+          </svg>
+        </span>
+        <span class="app-title">DocShadow</span>
+        <span class="brand-badge">Hybrid AI</span>
+      </button>
+      <div class="top-actions">
+        <button type="button" class="btn btn-sm hidden" id="btnClear" title="Close current photo">
+          <svg class="btn-ico" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+          <span>Clear</span>
+        </button>
+        <button type="button" class="btn btn-sm hidden" id="btnCamera" title="Take photo with camera">
+          <svg class="btn-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+          <span>Camera</span>
+        </button>
+        <button type="button" class="btn btn-sm hidden" id="btnOpen" title="Open image (Ctrl+O)">
+          <svg class="btn-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+          <span>Open</span>
+        </button>
+        <div class="theme-switch" role="group" aria-label="Color theme">
+          <button type="button" class="theme-btn active" id="btnThemeLight" data-theme-val="light" aria-pressed="true" title="Light theme">
+            <svg class="btn-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><line x1="12" y1="2" x2="12" y2="4"></line><line x1="12" y1="20" x2="12" y2="22"></line><line x1="4.93" y1="4.93" x2="6.34" y2="6.34"></line><line x1="17.66" y1="17.66" x2="19.07" y2="19.07"></line><line x1="2" y1="12" x2="4" y2="12"></line><line x1="20" y1="12" x2="22" y2="12"></line><line x1="4.93" y1="19.07" x2="6.34" y2="17.66"></line><line x1="17.66" y1="6.34" x2="19.07" y2="4.93"></line></svg>
+            <span>Light</span>
+          </button>
+          <button type="button" class="theme-btn" id="btnThemeDark" data-theme-val="dark" aria-pressed="false" title="Dark theme">
+            <svg class="btn-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+            <span>Dark</span>
+          </button>
+        </div>
+        <input type="file" id="fileInput" accept=".jpg,.jpeg,.png,.webp,image/*" multiple hidden />
+        <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden />
+      </div>
+    </header>
+
+    <!-- 2. Inset Pocket Stage -->
+    <main class="pocket-stage">
+      <!-- Inline Error Banner -->
+      <div class="error-banner hidden" id="errorBanner" role="alert">
+        <span class="error-text" id="errorText"></span>
+        <button type="button" class="btn-dismiss" id="btnDismissErr" aria-label="Dismiss error">x</button>
+      </div>
+
+      <!-- Stage Mode Tabs (visible when image loaded) -->
+      <div class="mode-bar hidden" id="modeBar">
+        <div class="seg-group" role="tablist" aria-label="View mode">
+          <button type="button" class="seg-btn active" data-tab="crop" role="tab" aria-selected="true" aria-controls="viewCrop">
+            <svg class="btn-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.13 1L6 16a2 2 0 0 0 2 2h15"></path><path d="M1 6.13L16 6a2 2 0 0 1 2 2v15"></path></svg>
+            <span>Crop</span>
+          </button>
+          <button type="button" class="seg-btn" data-tab="compare" role="tab" aria-selected="false" aria-controls="viewCompare" disabled>
+            <svg class="btn-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><line x1="12" y1="2" x2="12" y2="22"></line></svg>
+            <span>Compare</span>
+          </button>
+          <button type="button" class="seg-btn" data-tab="ablation" role="tab" aria-selected="false" aria-controls="viewAblation" disabled>
+            <svg class="btn-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"></path><path d="M8 3H3v5"></path><path d="M21 3l-7 7"></path><path d="M3 3l7 7"></path><path d="M16 21h5v-5"></path><path d="M8 21H3v-5"></path><path d="M21 21l-7-7"></path><path d="M3 21l7-7"></path></svg>
+            <span>3-Ch vs 4-Ch</span>
+          </button>
+          <button type="button" class="seg-btn" data-tab="zoom" role="tab" aria-selected="false" aria-controls="viewZoom" disabled>
+            <svg class="btn-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line><line x1="11" y1="8" x2="11" y2="14"></line><line x1="8" y1="11" x2="14" y2="11"></line></svg>
+            <span>Zoom</span>
+          </button>
+          <button type="button" class="seg-btn" data-tab="prior" role="tab" aria-selected="false" aria-controls="viewPrior">
+            <svg class="btn-ico" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line></svg>
+            <span>Shadow Map</span>
+          </button>
+        </div>
+        <span class="dim-badge" id="dimBadge"></span>
+      </div>
+
+      <!-- Batch Queue Strip (visible when 2+ photos loaded) -->
+      <div class="batch-bar hidden" id="batchBar" aria-label="Batch photo queue">
+        <div class="batch-list" id="batchList"></div>
+        <button type="button" class="btn btn-xs" id="btnAddMore" title="Add more photos to batch">+ Add</button>
+      </div>
+
+      <!-- Canvas / View Area -->
+      <section class="stage-canvas" id="stageCanvas">
+        <!-- Processing Overlay -->
+        <div class="loading-overlay hidden" id="loadingOverlay" aria-live="polite" aria-busy="true">
+          <div class="loading-card">
+            <span class="spinner" aria-hidden="true"></span>
+            <span class="loading-text" id="loadingText">Processing document...</span>
+          </div>
+        </div>
+
+        <!-- Empty Dropzone / Visual Scanner Hero -->
+        <div class="empty-view" id="viewEmpty">
+          <div class="dropzone" id="dropzone">
+            <span class="landing-eyebrow">4-Ch Hybrid Scanner</span>
+            <span class="drop-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="12" y1="18" x2="12" y2="12"></line><polyline points="9 15 12 12 15 15"></polyline></svg>
+            </span>
+            <h2>Add a <span class="grad-text">document photo</span></h2>
+            <p>Use your camera or pick images from the gallery. You can also drag &amp; drop files here.</p>
+
+            <div class="action-tiles">
+              <button type="button" class="action-tile tile-primary" id="btnTakePhoto">
+                <span class="tile-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+                </span>
+                <span class="tile-title">Take Photo</span>
+                <span class="tile-sub">Open phone camera</span>
+              </button>
+              <button type="button" class="action-tile tile-secondary" id="btnBrowse">
+                <span class="tile-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline></svg>
+                </span>
+                <span class="tile-title">Choose Gallery</span>
+                <span class="tile-sub">JPG, PNG, WebP</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Crop View (Interactive 4-Corner Drag) -->
+        <div class="panel-view hidden" id="viewCrop" role="tabpanel">
+          <div class="canvas-holder crop-holder">
+            <div class="crop-pill">
+              <span class="crop-pill-note" id="cropNote">Drag corners to refine</span>
+              <button type="button" class="btn btn-xs hidden" id="btnResetCrop">Reset</button>
+            </div>
+            <canvas id="cropCanvas" aria-label="Document corner crop editor canvas"></canvas>
+          </div>
+        </div>
+
+        <!-- Compare View (60 FPS Before/After Slider + Scrollable Metrics) -->
+        <div class="panel-view hidden scroll-view" id="viewCompare" role="tabpanel">
+          <div class="compare-wrap">
+            <div class="compare-stage" id="compareStage" tabindex="0" role="slider" aria-label="Before and After comparison slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+              <img class="cmp-img" id="cmpAfter" alt="After shadow removal" draggable="false" />
+              <img class="cmp-img cmp-before" id="cmpBefore" alt="Before shadow removal" draggable="false" />
+              <span class="cmp-pill cmp-left" id="cmpLeftPill">Before</span>
+              <span class="cmp-pill cmp-right" id="cmpRightPill">After</span>
+              <div class="cmp-divider">
+                <div class="cmp-handle" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="9 18 3 12 9 6"></polyline>
+                    <polyline points="15 6 21 12 15 18"></polyline>
+                  </svg>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="inline-metrics">
+            <div class="inline-metrics-head">
+              <span>Quality Metrics</span>
+              <span class="model-pill" id="activeModelBadge">Hybrid 4-Ch</span>
+            </div>
+            <div class="metric-grid" id="metricGrid">
+              <div class="metric-card">
+                <span class="m-label">Shadow Area &amp; Gain</span>
+                <span class="m-val" id="mShadow">-</span>
+              </div>
+              <div class="metric-card">
+                <span class="m-label">Bg Evenness (L* Std &darr;)</span>
+                <span class="m-val" id="mBgStd">-</span>
+              </div>
+              <div class="metric-card">
+                <span class="m-label">Shadow Gap (&Delta;L* &darr;)</span>
+                <span class="m-val" id="mShadowGap">-</span>
+              </div>
+              <div class="metric-card">
+                <span class="m-label">Text Sharpness (&uarr;)</span>
+                <span class="m-val" id="mSharp">-</span>
+              </div>
+              <div class="metric-card">
+                <span class="m-label">Color Neutrality (&Delta;C &darr;)</span>
+                <span class="m-val" id="mColorCast">-</span>
+              </div>
+              <div class="metric-card">
+                <span class="m-label">Clean-Area Shift (&darr;)</span>
+                <span class="m-val" id="mNonShadowShift">-</span>
+              </div>
+              <div class="metric-card metric-wide">
+                <span class="m-label">Pipeline Latency</span>
+                <span class="m-val" id="mLatency">-</span>
+              </div>
+            </div>
+            <div class="timing-strip hidden" id="timingStrip"></div>
+          </div>
+        </div>
+
+        <!-- 3-Ch vs 4-Ch Ablation Comparison View -->
+        <div class="panel-view hidden scroll-view" id="viewAblation" role="tabpanel">
+          <div class="abl-compare-wrap">
+            <div class="compare-stage" id="ablationStage" tabindex="0" role="slider" aria-label="DL 3-Ch vs Hybrid 4-Ch comparison slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+              <img class="cmp-img" id="ablImg4ch" alt="Hybrid 4-Channel (RGB + Prior PCD)" draggable="false" />
+              <img class="cmp-img cmp-before" id="ablImg3ch" alt="DL Only 3-Channel (RGB)" draggable="false" />
+              <span class="cmp-pill cmp-left" id="ablLeftPill">DL 3-Ch</span>
+              <span class="cmp-pill cmp-right" id="ablRightPill">Hybrid 4-Ch</span>
+              <div class="cmp-divider">
+                <div class="cmp-handle" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="9 18 3 12 9 6"></polyline>
+                    <polyline points="15 6 21 12 15 18"></polyline>
+                  </svg>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="abl-table-card">
+            <div class="abl-table-head">
+              <span>Model Comparison</span>
+              <span class="abl-legend">Swipe image above to compare visually</span>
+            </div>
+            <table class="abl-table" aria-label="3-Channel vs 4-Channel metrics comparison">
+              <thead>
+                <tr>
+                  <th>Metric</th>
+                  <th>DL 3-Ch</th>
+                  <th>Hybrid 4-Ch</th>
+                </tr>
+              </thead>
+              <tbody id="ablTableBody">
+                <tr><td colspan="3" class="abl-empty">Open this tab after cleaning to run 3-Ch vs 4-Ch benchmark.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Zoom 1:1 View -->
+        <div class="panel-view hidden" id="viewZoom" role="tabpanel">
+          <div class="subbar">
+            <div class="seg-group">
+              <button type="button" class="btn btn-xs zi-zoom active" data-zoom="1">100%</button>
+              <button type="button" class="btn btn-xs zi-zoom" data-zoom="2">200%</button>
+              <button type="button" class="btn btn-xs zi-zoom" data-zoom="3">300%</button>
+              <button type="button" class="btn btn-xs" id="btnZoomSplit">Split</button>
+            </div>
+            <span class="subbar-mono" id="zoomReadout">100%</span>
+          </div>
+          <div class="canvas-holder zi-holder" id="zoomHolder">
+            <canvas id="zoomCanvas" aria-label="Full-resolution zoom and pan document canvas"></canvas>
+            <canvas id="zoomMini" aria-label="Mini-map navigation thumbnail" title="Click or drag to pan"></canvas>
+          </div>
+        </div>
+
+        <!-- Shadow Map (Prior PCD) View -->
+        <div class="panel-view hidden" id="viewPrior" role="tabpanel">
+          <div class="subbar">
+            <span class="subbar-note">Shadow Map (Prior PCD)</span>
+            <span class="subbar-mono">Dark = shadow, Bright = paper</span>
+          </div>
+          <div class="canvas-holder">
+            <img id="priorImg" class="fit-img" alt="Shadow illumination map" />
+          </div>
+        </div>
+      </section>
+
+      <div class="status-toast hidden" id="statusToast" role="status" aria-live="polite">
+        <span id="statusMsg">Ready. Load a photo to begin.</span>
+      </div>
+    </main>
+
+    <!-- 3. Step-Based Contextual Action Dock -->
+    <footer class="bottom-wrap hidden" id="bottomWrap">
+      <!-- Collapsible Adjust Drawer -->
+      <div class="dock-drawer hidden" id="drawerAdjust">
+        <div class="drawer-row">
+          <span class="opt-lbl">Output</span>
+          <div class="tone-seg" role="radiogroup" aria-label="Output style">
+            <button type="button" class="tone-chip active" data-tone="Natural" role="radio" aria-checked="true" title="Original colors exactly as cleaned by the AI model" disabled>Original</button>
+            <button type="button" class="tone-chip" data-tone="Sharpen Text" role="radio" aria-checked="false" title="Extra sharpening for small or faint text" disabled>Sharpen</button>
+            <button type="button" class="tone-chip" data-tone="Crisp B&amp;W Scan" role="radio" aria-checked="false" title="High-contrast black and white, like a photocopy" disabled>B&amp;W Scan</button>
+          </div>
+          <select id="selScanMode" class="select-sm hidden" disabled aria-hidden="true" tabindex="-1">
+            <option value="Natural">Natural</option>
+            <option value="Sharpen Text">Sharpen</option>
+            <option value="Crisp B&amp;W Scan">Crisp B&amp;W</option>
+          </select>
+        </div>
+        <div class="drawer-row">
+          <label for="rngContrast" class="opt-lbl" id="lblSliderName">Contrast</label>
+          <input type="range" id="rngContrast" class="contrast-range" min="0.80" max="1.50" step="0.05" value="1.00" aria-valuetext="Contrast 1.00x" disabled />
+          <output for="rngContrast" class="opt-lbl" id="lblContrast">1.00x</output>
+        </div>
+      </div>
+
+      <!-- Collapsible Save Drawer -->
+      <div class="dock-drawer hidden" id="drawerSave">
+        <div class="save-grid">
+          <button type="button" class="btn btn-export" id="btnExportPng" disabled>
+            <svg class="btn-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            <span>Download PNG</span>
+          </button>
+          <button type="button" class="btn btn-export" id="btnExportPdf" disabled>
+            <svg class="btn-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+            <span>Download PDF</span>
+          </button>
+          <button type="button" class="btn btn-export hidden" id="btnExportZip" disabled title="Export all cleaned PNGs and CSV report">
+            <svg class="btn-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            <span>Batch ZIP</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="action-dock">
+        <!-- Step 1 Dock: Before Cleaning -->
+        <div class="dock-pre" id="dockPre">
+          <div class="model-row">
+            <span class="opt-lbl">Model</span>
+            <div class="tone-seg" role="radiogroup" aria-label="Shadow removal model">
+              <button type="button" class="model-chip active" data-model="4ch" role="radio" aria-checked="true">4-Ch Hybrid</button>
+              <button type="button" class="model-chip" data-model="3ch" role="radio" aria-checked="false">3-Ch DL</button>
+            </div>
+          </div>
+          <div class="dock-row">
+            <label class="chk-wrap">
+              <input type="checkbox" id="chkAutoCrop" checked disabled />
+              <span class="toggle-track" aria-hidden="true"></span>
+              <span>Auto-Crop</span>
+            </label>
+            <button type="button" class="btn btn-primary btn-run" id="btnProcess" title="Remove shadow (Ctrl+Enter)" disabled>
+              <svg class="btn-ico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4V2"></path><path d="M15 16v-2"></path><path d="M8 9h2"></path><path d="M20 9h2"></path><path d="M17.8 11.8L19 13"></path><path d="M15 9h0"></path><path d="M17.8 6.2L19 5"></path><path d="M3 21l9-9"></path><path d="M12.2 6.2L11 5"></path></svg>
+              <span id="btnProcessText">Remove Shadow</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Step 2 Dock: After Cleaning -->
+        <div class="dock-row hidden" id="dockPost">
+          <button type="button" class="btn" id="btnToggleAdjust">
+            <svg class="btn-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg>
+            <span>Adjust</span>
+          </button>
+          <button type="button" class="btn hidden" id="btnRerunCrop">Re-run Crop</button>
+          <button type="button" class="btn btn-primary btn-run" id="btnToggleSave">
+            <svg class="btn-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+            <span>Save</span>
+          </button>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

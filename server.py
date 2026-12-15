@@ -34,6 +34,7 @@ from core.inference import (  # noqa: E402
     apply_scanner_polish,
     compute_document_metrics,
     compute_illumination_prior,
+    load_onnx_3ch_session,
     load_onnx_session,
     prior_to_heatmap_rgb,
     run_shadow_removal_detailed,
@@ -43,6 +44,7 @@ from core.ocr_utils import compute_cer, compute_wer, run_ocr  # noqa: E402
 _MAX_SESSIONS = 32
 _SESSIONS: Dict[str, Dict[str, Any]] = {}
 _ONNX_SESSION = None
+_ONNX_SESSION_3CH = None
 
 app = FastAPI(title="DocShadow Cleaner Pocket API")
 if os.path.isdir(_STATIC_DIR):
@@ -55,9 +57,16 @@ class ProcessRequest(BaseModel):
     manual_pts: Optional[List[List[float]]] = None
     scan_mode: str = "Natural"
     contrast: float = 1.0
+    model_variant: str = "4ch"
 
 
 class PolishRequest(BaseModel):
+    session_id: str
+    scan_mode: str = "Natural"
+    contrast: float = 1.0
+
+
+class CompareModelsRequest(BaseModel):
     session_id: str
     scan_mode: str = "Natural"
     contrast: float = 1.0
@@ -78,6 +87,13 @@ def _get_onnx_session():
     if _ONNX_SESSION is None:
         _ONNX_SESSION = load_onnx_session()
     return _ONNX_SESSION
+
+
+def _get_onnx_session_3ch():
+    global _ONNX_SESSION_3CH
+    if _ONNX_SESSION_3CH is None:
+        _ONNX_SESSION_3CH = load_onnx_3ch_session()
+    return _ONNX_SESSION_3CH
 
 
 def _encode_jpeg_url(rgb: np.ndarray, max_dim: int = 1600, quality: int = 92) -> str:
@@ -153,6 +169,11 @@ def serve_index():
     return FileResponse(os.path.join(_STATIC_DIR, "index.html"))
 
 
+@app.get("/scan")
+def serve_scan():
+    return FileResponse(os.path.join(_STATIC_DIR, "scan.html"))
+
+
 @app.get("/api/health")
 def health_check():
     return {"status": "ok"}
@@ -199,21 +220,22 @@ def process_document(req: ProcessRequest):
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     crop_ms = (time.perf_counter() - t_crop0) * 1000.0
 
-    onnx_sess = _get_onnx_session()
-    res = run_shadow_removal_detailed(warped_rgb, onnx_sess)
+    variant = (req.model_variant or "4ch").lower().strip()
+    if variant not in ("3ch", "4ch"):
+        variant = "4ch"
+
+    if variant == "3ch":
+        onnx_sess = _get_onnx_session_3ch()
+        if onnx_sess is None:
+            raise HTTPException(status_code=503, detail="3-Ch ONNX model (shadow_removal_sd7k_3ch.onnx) not available.")
+        res = run_shadow_removal_detailed(warped_rgb, onnx_sess, prior_full=sess.get("prior_full"))
+    else:
+        onnx_sess = _get_onnx_session()
+        res = run_shadow_removal_detailed(warped_rgb, onnx_sess)
+
     raw_out = res["pred_u8"]
     polished = apply_scanner_polish(raw_out, mode=req.scan_mode, contrast=req.contrast)
     metrics = compute_document_metrics(warped_rgb, polished, res["prior_full"])
-
-    sess["warped_rgb"] = warped_rgb
-    sess["raw_out_rgb"] = raw_out
-    sess["display_out_rgb"] = polished
-    sess["prior_full"] = res["prior_full"]
-    sess["prior_vis_rgb"] = res["prior_vis_u8"]
-    sess["scan_mode"] = req.scan_mode
-    sess["contrast"] = req.contrast
-    sess["ocr_in"] = None
-    sess["ocr_out"] = None
 
     total_ms = crop_ms + float(res["latency_ms"])
     oh, ow = polished.shape[:2]
@@ -229,6 +251,27 @@ def process_document(req: ProcessRequest):
         "out_size": f"{ow}x{oh}",
     }
     metrics_dict = {k: round(float(v), 2) for k, v in metrics.items()}
+
+    sess["warped_rgb"] = warped_rgb
+    sess["model_variant"] = variant
+    sess["raw_out_rgb"] = raw_out
+    if variant == "3ch":
+        sess["raw_3ch_rgb"] = raw_out
+        sess["timings_3ch"] = timings_dict
+        sess["raw_4ch_rgb"] = None
+        sess["timings_4ch"] = None
+    else:
+        sess["raw_4ch_rgb"] = raw_out
+        sess["timings_4ch"] = timings_dict
+        sess["raw_3ch_rgb"] = None
+        sess["timings_3ch"] = None
+    sess["display_out_rgb"] = polished
+    sess["prior_full"] = res["prior_full"]
+    sess["prior_vis_rgb"] = res["prior_vis_u8"]
+    sess["scan_mode"] = req.scan_mode
+    sess["contrast"] = req.contrast
+    sess["ocr_in"] = None
+    sess["ocr_out"] = None
     sess["timings"] = timings_dict
     sess["metrics"] = metrics_dict
 
@@ -240,6 +283,8 @@ def process_document(req: ProcessRequest):
         "out_height": int(oh),
         "timings": timings_dict,
         "metrics": metrics_dict,
+        "model_variant": variant,
+        "has_3ch_model": _get_onnx_session_3ch() is not None,
     }
 
 
@@ -256,9 +301,90 @@ def polish_output(req: PolishRequest):
     metrics = compute_document_metrics(sess["warped_rgb"], polished, sess["prior_full"])
     metrics_dict = {k: round(float(v), 2) for k, v in metrics.items()}
     sess["metrics"] = metrics_dict
-    return {
+
+    out_payload: Dict[str, Any] = {
         "after_url": _encode_jpeg_url(polished),
         "metrics": metrics_dict,
+    }
+    raw_3ch = sess.get("raw_3ch_rgb")
+    raw_4ch = sess.get("raw_4ch_rgb")
+    if raw_3ch is not None and raw_4ch is not None:
+        pol_3ch = apply_scanner_polish(raw_3ch, mode=req.scan_mode, contrast=req.contrast)
+        pol_4ch = apply_scanner_polish(raw_4ch, mode=req.scan_mode, contrast=req.contrast)
+        m_3ch = compute_document_metrics(sess["warped_rgb"], pol_3ch, sess["prior_full"])
+        m_4ch = compute_document_metrics(sess["warped_rgb"], pol_4ch, sess["prior_full"])
+        out_payload["after_3ch_url"] = _encode_jpeg_url(pol_3ch)
+        out_payload["after_4ch_url"] = _encode_jpeg_url(pol_4ch)
+        out_payload["metrics_3ch"] = {k: round(float(v), 2) for k, v in m_3ch.items()}
+        out_payload["metrics_4ch"] = {k: round(float(v), 2) for k, v in m_4ch.items()}
+    return out_payload
+
+
+def _pick_winner(v3: float, v4: float, lower_better: bool = True, eps: float = 0.05) -> str:
+    if abs(v3 - v4) <= eps:
+        return "tie"
+    if lower_better:
+        return "3ch" if v3 < v4 else "4ch"
+    return "3ch" if v3 > v4 else "4ch"
+
+
+@app.post("/api/compare-models")
+def compare_3ch_vs_4ch(req: CompareModelsRequest):
+    sess = _get_session(req.session_id)
+    if sess.get("raw_out_rgb") is None:
+        raise HTTPException(status_code=400, detail="Process document first.")
+
+    sess_3ch = _get_onnx_session_3ch()
+    if sess_3ch is None:
+        raise HTTPException(status_code=503, detail="3-Ch ONNX model (shadow_removal_sd7k_3ch.onnx) not available.")
+
+    warped_rgb = sess["warped_rgb"]
+    if sess.get("raw_4ch_rgb") is None:
+        sess_4ch = _get_onnx_session()
+        res4 = run_shadow_removal_detailed(warped_rgb, sess_4ch, prior_full=sess["prior_full"])
+        sess["raw_4ch_rgb"] = res4["pred_u8"]
+        sess["timings_4ch"] = {
+            "prior_ms": round(float(res4["prior_ms"]), 1),
+            "onnx_ms": round(float(res4["onnx_ms"]), 1),
+            "upsample_ms": round(float(res4["upsample_ms"]), 1),
+            "total_ms": round(float(res4["latency_ms"]), 1),
+        }
+
+    if sess.get("raw_3ch_rgb") is None:
+        res3 = run_shadow_removal_detailed(warped_rgb, sess_3ch, prior_full=sess["prior_full"])
+        sess["raw_3ch_rgb"] = res3["pred_u8"]
+        sess["timings_3ch"] = {
+            "prior_ms": round(float(res3["prior_ms"]), 1),
+            "onnx_ms": round(float(res3["onnx_ms"]), 1),
+            "upsample_ms": round(float(res3["upsample_ms"]), 1),
+            "total_ms": round(float(res3["latency_ms"]), 1),
+        }
+
+    pol_3ch = apply_scanner_polish(sess["raw_3ch_rgb"], mode=req.scan_mode, contrast=req.contrast)
+    pol_4ch = apply_scanner_polish(sess["raw_4ch_rgb"], mode=req.scan_mode, contrast=req.contrast)
+
+    m3 = {k: round(float(v), 2) for k, v in compute_document_metrics(warped_rgb, pol_3ch, sess["prior_full"]).items()}
+    m4 = {k: round(float(v), 2) for k, v in compute_document_metrics(warped_rgb, pol_4ch, sess["prior_full"]).items()}
+    t3 = sess["timings_3ch"]
+    t4 = sess["timings_4ch"]
+
+    winners = {
+        "bg_std": _pick_winner(m3["bg_std_after"], m4["bg_std_after"], lower_better=True, eps=0.05),
+        "shadow_gap": _pick_winner(m3["shadow_gap_after"], m4["shadow_gap_after"], lower_better=True, eps=0.05),
+        "sharpness": _pick_winner(m3["sharpness_after"], m4["sharpness_after"], lower_better=False, eps=1.0),
+        "color_cast": _pick_winner(m3["color_cast_after"], m4["color_cast_after"], lower_better=True, eps=0.05),
+        "non_shadow_shift": _pick_winner(m3["non_shadow_shift"], m4["non_shadow_shift"], lower_better=True, eps=0.05),
+        "latency": _pick_winner(float(t3["total_ms"]), float(t4.get("total_ms", 0.0)), lower_better=True, eps=5.0),
+    }
+
+    return {
+        "url_3ch": _encode_jpeg_url(pol_3ch),
+        "url_4ch": _encode_jpeg_url(pol_4ch),
+        "metrics_3ch": m3,
+        "metrics_4ch": m4,
+        "timings_3ch": t3,
+        "timings_4ch": t4,
+        "winners": winners,
     }
 
 

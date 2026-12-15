@@ -2,229 +2,123 @@
 <html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>DocShadow Cleaner</title>
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <div class="pocket-shell" id="pocketShell">
-    <!-- 1. Slim Top Bar -->
-    <header class="top-bar">
-      <div class="brand">
-        <span class="app-title">DocShadow</span>
+  <!-- Landing / Home Screen -->
+  <div class="landing" id="landing">
+    <div class="landing-bg" aria-hidden="true">
+      <span class="blob blob-a"></span>
+      <span class="blob blob-b"></span>
+      <span class="blob blob-c"></span>
+    </div>
+
+    <header class="landing-nav">
+      <div class="landing-brand">
+        <span class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+            <polyline points="14 2 14 8 20 8"></polyline>
+            <path d="M9.5 14.5l1.5-3 1.5 3 3 1.5-3 1.5-1.5 3-1.5-3-3-1.5z"></path>
+          </svg>
+        </span>
+        <span class="landing-title">DocShadow</span>
       </div>
-      <div class="top-actions">
-        <button type="button" class="btn btn-sm hidden" id="btnClear" title="Close current photo">Clear</button>
-        <button type="button" class="btn btn-sm" id="btnOpen" title="Open image (Ctrl+O)">Open</button>
-        <div class="theme-switch" role="group" aria-label="Color theme">
-          <button type="button" class="theme-btn active" id="btnThemeLight" data-theme-val="light" aria-pressed="true">Light</button>
-          <button type="button" class="theme-btn" id="btnThemeDark" data-theme-val="dark" aria-pressed="false">Dark</button>
-        </div>
-        <input type="file" id="fileInput" accept=".jpg,.jpeg,.png,.webp,image/*" multiple hidden />
-      </div>
+      <button type="button" class="landing-theme" id="btnLandingTheme" title="Toggle theme" aria-label="Toggle light or dark theme">
+        <svg class="ico-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+        <svg class="ico-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><line x1="12" y1="2" x2="12" y2="4"></line><line x1="12" y1="20" x2="12" y2="22"></line><line x1="4.93" y1="4.93" x2="6.34" y2="6.34"></line><line x1="17.66" y1="17.66" x2="19.07" y2="19.07"></line><line x1="2" y1="12" x2="4" y2="12"></line><line x1="20" y1="12" x2="22" y2="12"></line><line x1="4.93" y1="19.07" x2="6.34" y2="17.66"></line><line x1="17.66" y1="6.34" x2="19.07" y2="4.93"></line></svg>
+      </button>
     </header>
 
-    <!-- 2. Inset Pocket Stage -->
-    <main class="pocket-stage">
-      <!-- Inline Error Banner -->
-      <div class="error-banner hidden" id="errorBanner" role="alert">
-        <span class="error-text" id="errorText"></span>
-        <button type="button" class="btn-dismiss" id="btnDismissErr" aria-label="Dismiss error">x</button>
+    <main class="landing-main">
+      <h1 class="landing-h1">Scan Documents.<br /><span class="grad-text">Erase the Shadows.</span></h1>
+      <p class="landing-sub">Classical image processing meets deep learning. Snap a photo of any page and get a clean, evenly lit, full-resolution scan in about a second.</p>
+
+      <div class="hero-preview landing-hero" aria-hidden="true">
+        <div class="hero-doc">
+          <div class="hero-half hero-shadowed">
+            <span class="hero-tag">Before</span>
+            <div class="hero-lines">
+              <span class="hl w80"></span>
+              <span class="hl w95"></span>
+              <span class="hl w65"></span>
+              <span class="hl w85"></span>
+              <span class="hl w50"></span>
+              <span class="hl w80"></span>
+            </div>
+          </div>
+          <div class="hero-half hero-clean">
+            <span class="hero-tag clean">After</span>
+            <div class="hero-lines">
+              <span class="hl w80"></span>
+              <span class="hl w95"></span>
+              <span class="hl w65"></span>
+              <span class="hl w85"></span>
+              <span class="hl w50"></span>
+              <span class="hl w80"></span>
+            </div>
+          </div>
+          <div class="hero-scan-line"></div>
+        </div>
       </div>
 
-      <!-- Stage Mode Tabs (visible when image loaded) -->
-      <div class="mode-bar hidden" id="modeBar">
-        <div class="seg-group" role="tablist" aria-label="View mode">
-          <button type="button" class="seg-btn active" data-tab="crop" role="tab" aria-selected="true" aria-controls="viewCrop">Crop</button>
-          <button type="button" class="seg-btn" data-tab="compare" role="tab" aria-selected="false" aria-controls="viewCompare" disabled>Compare</button>
-          <button type="button" class="seg-btn" data-tab="zoom" role="tab" aria-selected="false" aria-controls="viewZoom" disabled>Zoom</button>
-          <button type="button" class="seg-btn" data-tab="prior" role="tab" aria-selected="false" aria-controls="viewPrior">Shadow Map</button>
-          <button type="button" class="seg-btn" data-tab="inspect" role="tab" aria-selected="false" aria-controls="viewInspect">Inspect</button>
-        </div>
-        <span class="dim-badge" id="dimBadge"></span>
+      <div class="landing-cta">
+        <a href="/scan" class="cta-primary" id="btnStart">
+          <span>Start Scanning</span>
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+        </a>
+        <a href="/scan" class="cta-secondary" id="btnLandingCamera">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+          <span>Open Camera</span>
+        </a>
       </div>
 
-      <!-- Batch Queue Strip (visible when 2+ photos loaded) -->
-      <div class="batch-bar hidden" id="batchBar" aria-label="Batch photo queue">
-        <div class="batch-list" id="batchList"></div>
-        <button type="button" class="btn btn-xs" id="btnAddMore" title="Add more photos to batch">+ Add</button>
-      </div>
-
-      <!-- Canvas / View Area -->
-      <section class="stage-canvas" id="stageCanvas">
-        <!-- Processing Overlay -->
-        <div class="loading-overlay hidden" id="loadingOverlay" aria-live="polite" aria-busy="true">
-          <div class="loading-card">
-            <span class="spinner" aria-hidden="true"></span>
-            <span class="loading-text" id="loadingText">Processing document...</span>
+      <section class="landing-steps" aria-label="How it works">
+        <div class="step-card">
+          <span class="step-num">1</span>
+          <div class="step-body">
+            <span class="step-title">Capture</span>
+            <span class="step-text">Take a photo or pick one from your gallery.</span>
           </div>
         </div>
-
-        <!-- Empty Dropzone -->
-        <div class="empty-view" id="viewEmpty">
-          <div class="dropzone" id="dropzone">
-            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-              <polyline points="14 2 14 8 20 8"></polyline>
-              <line x1="12" y1="18" x2="12" y2="12"></line>
-              <polyline points="9 15 12 12 15 15"></polyline>
-            </svg>
-            <h2>Drop shadowed document photos</h2>
-            <p>Supports JPG, PNG, WebP (single or batch). Runs 100% offline.</p>
-            <button type="button" class="btn btn-primary btn-sm" id="btnBrowse">Choose Photo</button>
+        <div class="step-card">
+          <span class="step-num">2</span>
+          <div class="step-body">
+            <span class="step-title">Auto-Crop</span>
+            <span class="step-text">Page corners are detected and straightened. Drag to fine-tune.</span>
           </div>
         </div>
-
-        <!-- Crop View (Interactive 4-Corner Drag) -->
-        <div class="panel-view hidden" id="viewCrop" role="tabpanel">
-          <div class="subbar">
-            <span class="subbar-note" id="cropNote">Auto-detected 4 corners (drag any corner to refine)</span>
-            <button type="button" class="btn btn-xs hidden" id="btnResetCrop">Reset Auto</button>
-          </div>
-          <div class="canvas-holder">
-            <canvas id="cropCanvas" aria-label="Document corner crop editor canvas"></canvas>
-          </div>
-        </div>
-
-        <!-- Compare View (60 FPS Before/After Slider) -->
-        <div class="panel-view hidden" id="viewCompare" role="tabpanel">
-          <div class="compare-wrap">
-            <div class="compare-stage" id="compareStage" tabindex="0" role="slider" aria-label="Before and After comparison slider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
-              <img class="cmp-img" id="cmpAfter" alt="After shadow removal" draggable="false" />
-              <img class="cmp-img cmp-before" id="cmpBefore" alt="Before shadow removal" draggable="false" />
-              <span class="cmp-pill cmp-left" id="cmpLeftPill">Before</span>
-              <span class="cmp-pill cmp-right" id="cmpRightPill">After</span>
-              <div class="cmp-divider">
-                <div class="cmp-handle" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="9 18 3 12 9 6"></polyline>
-                    <polyline points="15 6 21 12 15 18"></polyline>
-                  </svg>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Zoom 1:1 View -->
-        <div class="panel-view hidden" id="viewZoom" role="tabpanel">
-          <div class="subbar">
-            <div class="seg-group">
-              <button type="button" class="btn btn-xs zi-zoom active" data-zoom="1">100%</button>
-              <button type="button" class="btn btn-xs zi-zoom" data-zoom="2">200%</button>
-              <button type="button" class="btn btn-xs zi-zoom" data-zoom="3">300%</button>
-              <button type="button" class="btn btn-xs" id="btnZoomSplit">Split</button>
-            </div>
-            <span class="subbar-mono" id="zoomReadout">100%</span>
-          </div>
-          <div class="canvas-holder zi-holder" id="zoomHolder">
-            <canvas id="zoomCanvas" aria-label="Full-resolution zoom and pan document canvas"></canvas>
-            <canvas id="zoomMini" aria-label="Mini-map navigation thumbnail" title="Click or drag to pan"></canvas>
-          </div>
-        </div>
-
-        <!-- Shadow Map (Prior PCD) View -->
-        <div class="panel-view hidden" id="viewPrior" role="tabpanel">
-          <div class="subbar">
-            <span class="subbar-note">Shadow Map (Prior PCD)</span>
-            <span class="subbar-mono">Dark = shadow, Bright = paper</span>
-          </div>
-          <div class="canvas-holder">
-            <img id="priorImg" class="fit-img" alt="Shadow illumination map" />
-          </div>
-        </div>
-
-        <!-- Inspect View (Metrics, Timings, OCR & CER/WER) -->
-        <div class="panel-view hidden scroll-view" id="viewInspect" role="tabpanel">
-          <div class="metric-grid" id="metricGrid">
-            <div class="metric-card">
-              <span class="m-label">Shadow Area</span>
-              <span class="m-val" id="mShadow">-</span>
-            </div>
-            <div class="metric-card">
-              <span class="m-label">Bg Evenness (L* Std, lower = better)</span>
-              <span class="m-val" id="mBgStd">-</span>
-            </div>
-            <div class="metric-card">
-              <span class="m-label">Text Sharpness (retained)</span>
-              <span class="m-val" id="mSharp">-</span>
-            </div>
-            <div class="metric-card">
-              <span class="m-label">Pipeline Latency</span>
-              <span class="m-val" id="mLatency">-</span>
-            </div>
-          </div>
-
-          <div class="timing-strip hidden" id="timingStrip"></div>
-
-          <div class="ocr-panel">
-            <div class="subbar">
-              <span class="subbar-note">OCR Readability &amp; Error Rates</span>
-              <div class="ocr-btns">
-                <button type="button" class="btn btn-xs" id="btnRunOcr">Run OCR</button>
-                <button type="button" class="btn btn-xs" id="btnCopyOcr" disabled>Copy</button>
-                <button type="button" class="btn btn-xs" id="btnDlOcr" disabled>.txt</button>
-              </div>
-            </div>
-            <div class="ocr-summary" id="ocrSummary">Click 'Run OCR' to extract text and compare readability.</div>
-            <pre class="ocr-output" id="ocrOutput"></pre>
-            <label class="gt-label" for="gtInput">Ground Truth (Optional for CER / WER)</label>
-            <textarea id="gtInput" class="gt-input" rows="2" placeholder="Paste reference text here..."></textarea>
-            <div class="cer-grid hidden" id="cerGrid">
-              <div class="metric-card">
-                <span class="m-label">Character Error Rate (CER)</span>
-                <span class="m-val" id="mCer">-</span>
-              </div>
-              <div class="metric-card">
-                <span class="m-label">Word Error Rate (WER)</span>
-                <span class="m-val" id="mWer">-</span>
-              </div>
-            </div>
+        <div class="step-card">
+          <span class="step-num">3</span>
+          <div class="step-body">
+            <span class="step-title">Clean &amp; Export</span>
+            <span class="step-text">Shadows removed by the 4-channel hybrid model. Save as PNG or PDF.</span>
           </div>
         </div>
       </section>
+
+      <div class="landing-stats" aria-label="Highlights">
+        <div class="stat"><span class="stat-val">4-Ch</span><span class="stat-lbl">RGB + Shadow Prior</span></div>
+        <div class="stat"><span class="stat-val">~0.6s</span><span class="stat-lbl">per photo on CPU</span></div>
+        <div class="stat"><span class="stat-val">Full-Res</span><span class="stat-lbl">sharp text output</span></div>
+      </div>
     </main>
 
-    <!-- 3. Bottom Floating Action Dock -->
-    <footer class="bottom-wrap">
-      <div class="action-dock">
-        <div class="dock-opts">
-          <label class="chk-wrap">
-            <input type="checkbox" id="chkAutoCrop" checked disabled />
-            <span>Auto-Crop</span>
-          </label>
-          <div class="tone-wrap">
-            <label for="selScanMode" class="opt-lbl">Tone</label>
-            <select id="selScanMode" class="select-sm" disabled>
-              <option value="Natural">Natural</option>
-              <option value="Sharpen Text">Sharpen</option>
-              <option value="Crisp B&amp;W Scan">Crisp B&amp;W</option>
-            </select>
-          </div>
-          <div class="contrast-wrap">
-            <label for="rngContrast" class="opt-lbl">Contrast</label>
-            <input type="range" id="rngContrast" min="0.80" max="1.50" step="0.05" value="1.00" aria-valuetext="Contrast 1.00x" disabled />
-            <output for="rngContrast" class="opt-lbl" id="lblContrast">1.00x</output>
-          </div>
-        </div>
-
-        <div class="dock-btns">
-          <button type="button" class="btn btn-primary btn-run" id="btnProcess" title="Remove shadow (Ctrl+Enter)" disabled>
-            <span id="btnProcessText">Remove Shadow</span>
-          </button>
-          <button type="button" class="btn btn-export" id="btnExportPng" disabled>PNG</button>
-          <button type="button" class="btn btn-export" id="btnExportPdf" disabled>PDF</button>
-          <button type="button" class="btn btn-export hidden" id="btnExportZip" disabled title="Export all cleaned PNGs and CSV report">ZIP</button>
-        </div>
-      </div>
-
-      <div class="status-strip">
-        <span class="status-msg" id="statusMsg" role="status" aria-live="polite">Ready. Load a photo to begin.</span>
-        <span class="status-mono">100% Offline</span>
-      </div>
-    </footer>
+    <footer class="landing-foot">EF234517 Pengolahan Citra Digital &amp; Visi Komputer &middot; Kelompok 2</footer>
   </div>
 
-  <script src="/static/app.js"></script>
+  <script>
+    (() => {
+      const saved = localStorage.getItem("docshadow_pocket_theme") || "light";
+      document.documentElement.setAttribute("data-theme", saved);
+      document.getElementById("btnLandingTheme").addEventListener("click", () => {
+        const next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+        document.documentElement.setAttribute("data-theme", next);
+        localStorage.setItem("docshadow_pocket_theme", next);
+      });
+    })();
+  </script>
 </body>
 </html>

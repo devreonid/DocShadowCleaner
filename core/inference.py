@@ -20,6 +20,10 @@ DEFAULT_ONNX_PATH = os.environ.get(
     "DOCSHADOW_ONNX_PATH",
     os.path.join(_BASE_DIR, "models", "shadow_removal_sd7k_hybrid.onnx"),
 )
+DEFAULT_ONNX_3CH_PATH = os.environ.get(
+    "DOCSHADOW_ONNX_3CH_PATH",
+    os.path.join(_BASE_DIR, "models", "shadow_removal_sd7k_3ch.onnx"),
+)
 
 
 def _odd_kernel(size: float, min_size: int = 3) -> int:
@@ -128,29 +132,46 @@ def load_onnx_session(model_path: Optional[str] = None) -> ort.InferenceSession:
     return ort.InferenceSession(path, providers=["CPUExecutionProvider"])
 
 
+def load_onnx_3ch_session(model_path: Optional[str] = None) -> Optional[ort.InferenceSession]:
+    """Load the optional 3-Ch DL-only ONNX model for ablation comparison (returns None if missing)."""
+    path = model_path or DEFAULT_ONNX_3CH_PATH
+    if not os.path.isfile(path):
+        return None
+    return ort.InferenceSession(path, providers=["CPUExecutionProvider"])
+
+
 def run_shadow_removal_detailed(
     img_rgb: np.ndarray,
     session: ort.InferenceSession,
     img_size: int = 512,
+    prior_full: Optional[np.ndarray] = None,
 ) -> Dict[str, Any]:
-    """Run Prior PCD + ONNX 4-Ch + Bicubic Residual Upsampling with per-stage timings."""
+    """Run ONNX (auto-detecting 3-Ch vs 4-Ch) + Bicubic Residual Upsampling with per-stage timings."""
     t0 = time.perf_counter()
     rgb_u8 = _to_uint8_rgb(img_rgb)
     orig_h, orig_w = rgb_u8.shape[:2]
     img_f = rgb_u8.astype(np.float32) / 255.0
 
-    t_prior0 = time.perf_counter()
-    prior_full = compute_illumination_prior(rgb_u8, ref_size=640, mode="legacy_abs")
-    prior_ms = (time.perf_counter() - t_prior0) * 1000.0
+    in_shape = session.get_inputs()[0].shape
+    in_ch = int(in_shape[1]) if len(in_shape) >= 2 and isinstance(in_shape[1], int) else 4
 
     img_low = cv2.resize(img_f, (img_size, img_size), interpolation=cv2.INTER_AREA)
-    prior_low = cv2.resize(prior_full, (img_size, img_size), interpolation=cv2.INTER_AREA)
 
-    x4 = np.concatenate([img_low, prior_low[..., None]], axis=-1)
-    x4 = np.transpose(x4, (2, 0, 1))[None, ...].astype(np.float32)
+    if in_ch == 4:
+        t_prior0 = time.perf_counter()
+        if prior_full is None:
+            prior_full = compute_illumination_prior(rgb_u8, ref_size=640, mode="legacy_abs")
+        prior_ms = (time.perf_counter() - t_prior0) * 1000.0
+        prior_low = cv2.resize(prior_full, (img_size, img_size), interpolation=cv2.INTER_AREA)
+        x_in = np.concatenate([img_low, prior_low[..., None]], axis=-1)
+    else:
+        prior_ms = 0.0
+        x_in = img_low
+
+    x_tensor = np.transpose(x_in, (2, 0, 1))[None, ...].astype(np.float32)
 
     t_onnx0 = time.perf_counter()
-    outputs = session.run(["pred", "delta"], {"input": x4})
+    outputs = session.run(["pred", "delta"], {"input": x_tensor})
     onnx_ms = (time.perf_counter() - t_onnx0) * 1000.0
 
     t_up0 = time.perf_counter()
@@ -158,11 +179,14 @@ def run_shadow_removal_detailed(
     delta_full = cv2.resize(delta_low, (orig_w, orig_h), interpolation=cv2.INTER_CUBIC)
     pred_full = np.clip(img_f + delta_full, 0.0, 1.0)
     pred_full_u8 = np.round(pred_full * 255.0).astype(np.uint8)
+    if prior_full is None:
+        prior_full = compute_illumination_prior(rgb_u8, ref_size=640, mode="legacy_abs")
     prior_vis_u8 = prior_to_heatmap_rgb(prior_full)
     upsample_ms = (time.perf_counter() - t_up0) * 1000.0
 
     latency_ms = (time.perf_counter() - t0) * 1000.0
     return {
+        "in_channels": in_ch,
         "pred_u8": pred_full_u8,
         "prior_full": prior_full,
         "prior_vis_u8": prior_vis_u8,
@@ -196,14 +220,17 @@ def compute_document_metrics(
     after_rgb: np.ndarray,
     prior_map: Optional[np.ndarray] = None,
 ) -> Dict[str, float]:
-    """Compute no-reference document illumination uniformity and sharpness metrics."""
+    """Compute 6 no-reference document quality metrics (uniformity, gap, sharpness, color cast, shift)."""
     b_u8 = _to_uint8_rgb(before_rgb)
     a_u8 = _to_uint8_rgb(after_rgb)
     if b_u8.shape[:2] != a_u8.shape[:2]:
         b_u8 = cv2.resize(b_u8, (a_u8.shape[1], a_u8.shape[0]), interpolation=cv2.INTER_AREA)
 
-    l_before = cv2.cvtColor(b_u8, cv2.COLOR_RGB2LAB)[..., 0].astype(np.float32) * (100.0 / 255.0)
-    l_after = cv2.cvtColor(a_u8, cv2.COLOR_RGB2LAB)[..., 0].astype(np.float32) * (100.0 / 255.0)
+    lab_before = cv2.cvtColor(b_u8, cv2.COLOR_RGB2LAB).astype(np.float32)
+    lab_after = cv2.cvtColor(a_u8, cv2.COLOR_RGB2LAB).astype(np.float32)
+
+    l_before = lab_before[..., 0] * (100.0 / 255.0)
+    l_after = lab_after[..., 0] * (100.0 / 255.0)
 
     bg_before = cv2.GaussianBlur(l_before, (0, 0), sigmaX=9.0, sigmaY=9.0)
     bg_after = cv2.GaussianBlur(l_after, (0, 0), sigmaX=9.0, sigmaY=9.0)
@@ -215,14 +242,45 @@ def compute_document_metrics(
 
     if prior_map is None:
         prior_map = compute_illumination_prior(b_u8, ref_size=640, mode="legacy_abs")
-    shadow_area_pct = float((np.asarray(prior_map) < 0.85).mean() * 100.0)
+    prior_arr = np.asarray(prior_map, dtype=np.float32)
+    if prior_arr.shape[:2] != a_u8.shape[:2]:
+        prior_arr = cv2.resize(prior_arr, (a_u8.shape[1], a_u8.shape[0]), interpolation=cv2.INTER_LINEAR)
+
+    shadow_mask = prior_arr < 0.85
+    non_shadow_mask = ~shadow_mask
+    shadow_area_pct = float(shadow_mask.mean() * 100.0)
+
+    if int(shadow_mask.sum()) >= 16 and int(non_shadow_mask.sum()) >= 16:
+        shadow_gap_before = float(abs(bg_before[non_shadow_mask].mean() - bg_before[shadow_mask].mean()))
+        shadow_gap_after = float(abs(bg_after[non_shadow_mask].mean() - bg_after[shadow_mask].mean()))
+    else:
+        shadow_gap_before = 0.0
+        shadow_gap_after = 0.0
+
+    # Paper color neutrality (distance from neutral gray/white a=128, b=128 in blurred CIELAB)
+    ab_b_blur = cv2.GaussianBlur(lab_before[..., 1:3], (0, 0), sigmaX=7.0, sigmaY=7.0) - 128.0
+    ab_a_blur = cv2.GaussianBlur(lab_after[..., 1:3], (0, 0), sigmaX=7.0, sigmaY=7.0) - 128.0
+    color_cast_before = float(np.sqrt(np.sum(ab_b_blur ** 2, axis=-1)).mean())
+    color_cast_after = float(np.sqrt(np.sum(ab_a_blur ** 2, axis=-1)).mean())
+
+    # Preservation of originally clean (non-shadow) pixels
+    if int(non_shadow_mask.sum()) >= 16:
+        diff_rgb = np.abs(a_u8.astype(np.float32) - b_u8.astype(np.float32))
+        non_shadow_shift = float(diff_rgb[non_shadow_mask].mean())
+    else:
+        non_shadow_shift = 0.0
 
     return {
         "shadow_area_pct": shadow_area_pct,
         "bg_std_before": float(bg_before.std()),
         "bg_std_after": float(bg_after.std()),
+        "shadow_gap_before": shadow_gap_before,
+        "shadow_gap_after": shadow_gap_after,
         "sharpness_before": sharp_before,
         "sharpness_after": sharp_after,
+        "color_cast_before": color_cast_before,
+        "color_cast_after": color_cast_after,
+        "non_shadow_shift": non_shadow_shift,
         "brightness_gain": float(l_after.mean() - l_before.mean()),
     }
 
@@ -232,25 +290,48 @@ def apply_scanner_polish(
     mode: str = "Natural",
     contrast: float = 1.0,
 ) -> np.ndarray:
-    """Apply optional non-destructive scanner post-processing to uint8 RGB output."""
+    """Apply optional non-destructive scanner post-processing to uint8 RGB output.
+
+    The ``contrast`` slider (0.80..1.50) acts as a mode-specific strength control:
+    - ``Natural``       -> global Contrast
+    - ``Sharpen Text``  -> Sharpness (CLAHE blend + Unsharp Mask strength)
+    - ``Crisp B&W Scan``-> Ink Darkness (threshold pivot + slope)
+    """
     rgb_u8 = _to_uint8_rgb(img_rgb)
-    out = rgb_u8.astype(np.float32)
-
-    if abs(contrast - 1.0) > 1e-3:
-        out = np.clip((out - 128.0) * float(contrast) + 128.0, 0.0, 255.0)
-
-    out_u8 = out.round().astype(np.uint8)
+    strength = float(np.clip(contrast, 0.5, 2.0))
+    norm = float(np.clip((strength - 0.80) / 0.70, 0.0, 1.0))
 
     if mode == "Natural":
-        return out_u8
+        if abs(strength - 1.0) <= 1e-3:
+            return rgb_u8
+        out = np.clip((rgb_u8.astype(np.float32) - 128.0) * strength + 128.0, 0.0, 255.0)
+        return out.round().astype(np.uint8)
+
     if mode == "Sharpen Text":
-        blur = cv2.GaussianBlur(out_u8, (0, 0), sigmaX=1.2, sigmaY=1.2)
-        return cv2.addWeighted(out_u8, 1.45, blur, -0.45, 0)
+        h, w = rgb_u8.shape[:2]
+        lab = cv2.cvtColor(rgb_u8, cv2.COLOR_RGB2LAB)
+        l_ch = lab[..., 0]
+        clahe = cv2.createCLAHE(clipLimit=1.6, tileGridSize=(8, 8))
+        l_clahe = clahe.apply(l_ch).astype(np.float32)
+        clahe_blend = 0.25 + 0.55 * norm
+        lab[..., 0] = np.clip(
+            clahe_blend * l_clahe + (1.0 - clahe_blend) * l_ch.astype(np.float32),
+            0.0,
+            255.0,
+        ).round().astype(np.uint8)
+        enhanced = cv2.cvtColor(lab, cv2.COLOR_LAB2RGB)
+        sigma = max(1.5, float(max(h, w)) / 900.0)
+        blur = cv2.GaussianBlur(enhanced, (0, 0), sigmaX=sigma, sigmaY=sigma)
+        usm_amount = 0.50 + 1.80 * norm
+        return cv2.addWeighted(enhanced, 1.0 + usm_amount, blur, -usm_amount, 0)
+
     if mode == "Crisp B&W Scan":
-        gray = cv2.cvtColor(out_u8, cv2.COLOR_RGB2GRAY)
+        gray = cv2.cvtColor(rgb_u8, cv2.COLOR_RGB2GRAY)
         clahe = cv2.createCLAHE(clipLimit=1.8, tileGridSize=(8, 8))
         enhanced = clahe.apply(gray).astype(np.float32)
-        # Soft document normalization: lift paper white above ~185 while keeping strokes dark
-        norm = np.clip((enhanced - 115.0) * 1.45 + 145.0, 0.0, 255.0).round().astype(np.uint8)
-        return cv2.cvtColor(norm, cv2.COLOR_GRAY2RGB)
-    return out_u8
+        pivot = 100.0 + 45.0 * norm
+        gain = 1.20 + 0.75 * norm
+        bw = np.clip((enhanced - pivot) * gain + 145.0, 0.0, 255.0).round().astype(np.uint8)
+        return cv2.cvtColor(bw, cv2.COLOR_GRAY2RGB)
+
+    return rgb_u8
