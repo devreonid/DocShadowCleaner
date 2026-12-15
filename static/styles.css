@@ -1180,6 +1180,10 @@ html[data-theme="dark"] .abl-table td.win-cell {
   gap: 8px;
 }
 
+.rotate-row {
+  margin-bottom: 8px;
+}
+
 .model-row {
   display: flex;
   align-items: center;

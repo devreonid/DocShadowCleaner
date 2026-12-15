@@ -1,6 +1,6 @@
 # DocShadow Cleaner
 
-Web & pocket desktop application for **offline document shadow removal** powered by **4-Channel Hybrid (RGB + Classical Prior PCD)** and **3-Channel DL** ONNX models, featuring mobile camera capture, interactive perspective auto-crop, Before/After & 3-Ch vs 4-Ch comparison, inline document quality metrics, and PNG/PDF/ZIP export.
+Web & pocket desktop application for **offline document shadow removal** powered by **4-Channel Hybrid (RGB + Classical Prior PCD)** and **3-Channel DL** ONNX models, featuring mobile camera capture, interactive perspective auto-crop, Before/After & 3-Ch vs 4-Ch comparison, inline document quality metrics, and JPG/PDF/ZIP export.
 
 > This application is part of the **Final Project** for the **Pengolahan Citra dan Visi Komputer (EF234517)** course, Informatics Department, **Institut Teknologi Sepuluh Nopember (ITS)**.
 
@@ -19,10 +19,11 @@ Web & pocket desktop application for **offline document shadow removal** powered
 - **Landing Home (`/`) & Dedicated Scanner (`/scan`)**: Clean frosted-glass landing screen leading into a mobile-first, step-based scanner workspace.
 - **Mobile Camera & Gallery Upload**: Direct rear-camera capture (`capture="environment"`), drag-and-drop, and multi-photo batch queue.
 - **Interactive Auto-Crop & Perspective Warp**: Automatic 4-corner document detection with touch-friendly corner dragging and a 2.4x precision loupe.
+- **90° Rotate**: Turn the photo left or right before or after cleaning, without re-running the model.
 - **Selectable `4-Ch Hybrid` & `3-Ch DL` Inference**: Choose between **4-Ch Hybrid** (`RGB + Prior_PCD` via CIELAB + Black-Top-Hat) or **3-Ch DL** (`RGB` only) with Bicubic Residual Upsampling to preserve native camera sharpness.
 - **Before/After Slider & Inline Quality Metrics**: 60 FPS comparison slider with scrollable quality metrics (`Shadow Area & Gain`, `Bg Evenness`, `Shadow Gap`, `Text Sharpness`, `Color Neutrality`, `Clean-Area Shift`, and per-stage latency).
 - **3-Ch vs 4-Ch Comparison Tab**: Side-by-side swipe slider and 6-metric comparison table between `DL 3-Ch` and `Hybrid 4-Ch`.
-- **Dynamic Output Adjustments & Exports**: Switch between `Original` (*Contrast*), `Sharpen` (*Sharpness*), and `B&W Scan` (*Ink Darkness*), inspect full-res `Zoom 1:1` and `Shadow Map`, and export full-res `PNG`, single/multi-page `PDF`, or batch `ZIP`.
+- **Dynamic Output Adjustments & Exports**: Switch between `Original` (*Contrast*), `Sharpen` (*Sharpness*), and `B&W Scan` (*Ink Darkness*), inspect full-res `Zoom 1:1` and `Shadow Map`, and export full-res `JPG` (compressed to about the uploaded file size), single/multi-page `PDF`, or batch `ZIP`.
 
 ---
 

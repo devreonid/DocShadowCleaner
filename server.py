@@ -66,6 +66,11 @@ class PolishRequest(BaseModel):
     contrast: float = 1.0
 
 
+class RotateRequest(BaseModel):
+    session_id: str
+    clockwise: bool = True
+
+
 class CompareModelsRequest(BaseModel):
     session_id: str
     scan_mode: str = "Natural"
@@ -118,7 +123,46 @@ def _get_session(session_id: str) -> Dict[str, Any]:
     return sess
 
 
-def _create_session_from_rgb(rgb: np.ndarray, name: str) -> Dict[str, Any]:
+def _normalize_corners(corners: np.ndarray, w: int, h: int) -> List[List[float]]:
+    return [
+        [
+            float(np.clip(corners[i, 0] / max(w - 1, 1), 0.0, 1.0)),
+            float(np.clip(corners[i, 1] / max(h - 1, 1), 0.0, 1.0)),
+        ]
+        for i in range(4)
+    ]
+
+
+def _encode_export_jpeg(sess: Dict[str, Any]) -> bytes:
+    """Encode the output at the highest JPEG quality that fits the uploaded file size.
+
+    Quality stays within 60..95 so text remains readable, which means a heavily
+    compressed upload can still produce a slightly larger output.
+    """
+    pil_img = Image.fromarray(sess["display_out_rgb"], mode="RGB")
+
+    def encode(quality: int) -> bytes:
+        buf = io.BytesIO()
+        pil_img.save(buf, format="JPEG", quality=quality, optimize=True)
+        return buf.getvalue()
+
+    max_bytes = sess["upload_bytes"]
+    lo, hi = 60, 95
+    best = encode(hi)
+    if len(best) <= max_bytes:
+        return best
+    best = encode(lo)
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        data = encode(mid)
+        if len(data) <= max_bytes:
+            lo, best = mid, data
+        else:
+            hi = mid
+    return best
+
+
+def _create_session_from_rgb(rgb: np.ndarray, name: str, upload_bytes: int) -> Dict[str, Any]:
     while len(_SESSIONS) >= _MAX_SESSIONS:
         oldest_key = next(iter(_SESSIONS))
         del _SESSIONS[oldest_key]
@@ -128,17 +172,10 @@ def _create_session_from_rgb(rgb: np.ndarray, name: str) -> Dict[str, Any]:
     prior_full = compute_illumination_prior(rgb, ref_size=640, mode="legacy_abs")
     prior_vis = prior_to_heatmap_rgb(prior_full)
 
-    norm_corners = [
-        [
-            float(np.clip(corners[i, 0] / max(w - 1, 1), 0.0, 1.0)),
-            float(np.clip(corners[i, 1] / max(h - 1, 1), 0.0, 1.0)),
-        ]
-        for i in range(4)
-    ]
-
     sid = uuid.uuid4().hex[:12]
     _SESSIONS[sid] = {
         "name": name,
+        "upload_bytes": upload_bytes,
         "orig_rgb": rgb,
         "warped_rgb": rgb,
         "raw_out_rgb": None,
@@ -159,7 +196,7 @@ def _create_session_from_rgb(rgb: np.ndarray, name: str) -> Dict[str, Any]:
         "height": int(h),
         "orig_url": _encode_jpeg_url(rgb),
         "prior_url": _encode_jpeg_url(prior_vis, max_dim=1024, quality=88),
-        "corners": norm_corners,
+        "corners": _normalize_corners(corners, w, h),
         "confident": bool(det.get("confident", False)),
     }
 
@@ -189,7 +226,59 @@ async def load_uploaded_image(file: UploadFile = File(...)):
     except Exception as exc:
         raise HTTPException(status_code=400, detail=f"Invalid image file: {exc}") from exc
     rgb = np.asarray(pil_img, dtype=np.uint8)
-    return _create_session_from_rgb(rgb, file.filename or "document.png")
+    return _create_session_from_rgb(rgb, file.filename or "document.png", len(raw))
+
+
+@app.post("/api/rotate")
+def rotate_document(req: RotateRequest):
+    """Rotate the photo and any existing results by 90 degrees without re-running the model."""
+    sess = _get_session(req.session_id)
+    k = -1 if req.clockwise else 1
+    rotated: Dict[int, np.ndarray] = {}  # several keys can share one array
+    for key in (
+        "orig_rgb",
+        "warped_rgb",
+        "raw_out_rgb",
+        "raw_3ch_rgb",
+        "raw_4ch_rgb",
+        "display_out_rgb",
+        "prior_full",
+        "prior_vis_rgb",
+    ):
+        arr = sess.get(key)
+        if arr is None:
+            continue
+        if id(arr) not in rotated:
+            rotated[id(arr)] = np.ascontiguousarray(np.rot90(arr, k))
+        sess[key] = rotated[id(arr)]
+
+    orig_rgb = sess["orig_rgb"]
+    h, w = orig_rgb.shape[:2]
+    corners, det = detect_document(orig_rgb)
+    sess["detected_corners"] = corners
+    sess["crop_confident"] = bool(det.get("confident", False))
+    sess["ocr_in"] = None
+    sess["ocr_out"] = None
+
+    payload: Dict[str, Any] = {
+        "width": int(w),
+        "height": int(h),
+        "orig_url": _encode_jpeg_url(orig_rgb),
+        "prior_url": _encode_jpeg_url(sess["prior_vis_rgb"], max_dim=1024, quality=88),
+        "corners": _normalize_corners(corners, w, h),
+        "confident": sess["crop_confident"],
+    }
+    out_rgb = sess["display_out_rgb"]
+    if out_rgb is not None:
+        oh, ow = out_rgb.shape[:2]
+        sess["timings"].update(orig_size=f"{w}x{h}", out_size=f"{ow}x{oh}")
+        payload.update(
+            before_url=_encode_jpeg_url(sess["warped_rgb"]),
+            after_url=_encode_jpeg_url(out_rgb),
+            out_width=int(ow),
+            out_height=int(oh),
+        )
+    return payload
 
 
 @app.post("/api/process")
@@ -443,6 +532,12 @@ def export_output(session_id: str, fmt: str):
 
     pil_img = Image.fromarray(out_rgb, mode="RGB")
     buf = io.BytesIO()
+    if fmt == "jpg":
+        return Response(
+            content=_encode_export_jpeg(sess),
+            media_type="image/jpeg",
+            headers={"Content-Disposition": 'attachment; filename="docshadow_cleaned.jpg"'},
+        )
     if fmt == "png":
         pil_img.save(buf, format="PNG")
         return Response(
@@ -509,9 +604,7 @@ def export_batch(req: BatchExportRequest):
             for idx, s in enumerate(ready, start=1):
                 stem = os.path.splitext(os.path.basename(s.get("name", f"doc_{idx}")))[0]
                 safe_stem = "".join(c if (c.isalnum() or c in "-_") else "_" for c in stem)
-                png_buf = io.BytesIO()
-                Image.fromarray(s["display_out_rgb"], mode="RGB").save(png_buf, format="PNG")
-                zf.writestr(f"{idx:02d}_{safe_stem}_cleaned.png", png_buf.getvalue())
+                zf.writestr(f"{idx:02d}_{safe_stem}_cleaned.jpg", _encode_export_jpeg(s))
 
                 t = s.get("timings") or {}
                 m = s.get("metrics") or {}

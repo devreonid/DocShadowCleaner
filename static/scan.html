@@ -302,15 +302,15 @@
       <!-- Collapsible Save Drawer -->
       <div class="dock-drawer hidden" id="drawerSave">
         <div class="save-grid">
-          <button type="button" class="btn btn-export" id="btnExportPng" disabled>
+          <button type="button" class="btn btn-export" id="btnExportJpg" title="Download as JPG, sized to match the uploaded file" disabled>
             <svg class="btn-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-            <span>Download PNG</span>
+            <span>Download JPG</span>
           </button>
           <button type="button" class="btn btn-export" id="btnExportPdf" disabled>
             <svg class="btn-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
             <span>Download PDF</span>
           </button>
-          <button type="button" class="btn btn-export hidden" id="btnExportZip" disabled title="Export all cleaned PNGs and CSV report">
+          <button type="button" class="btn btn-export hidden" id="btnExportZip" disabled title="Export all cleaned JPGs and CSV report">
             <svg class="btn-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
             <span>Batch ZIP</span>
           </button>
@@ -318,6 +318,19 @@
       </div>
 
       <div class="action-dock">
+        <div class="model-row rotate-row">
+          <span class="opt-lbl">Rotate</span>
+          <div class="seg-group">
+            <button type="button" class="btn btn-sm" id="btnRotateLeft" title="Rotate 90 degrees left" disabled>
+              <svg class="btn-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+              <span>Left</span>
+            </button>
+            <button type="button" class="btn btn-sm" id="btnRotateRight" title="Rotate 90 degrees right" disabled>
+              <svg class="btn-ico" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+              <span>Right</span>
+            </button>
+          </div>
+        </div>
         <!-- Step 1 Dock: Before Cleaning -->
         <div class="dock-pre" id="dockPre">
           <div class="model-row">

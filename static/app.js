@@ -7,6 +7,7 @@
     appendMode: false,
     busy: false,
     polishSeq: 0,
+    polishJob: Promise.resolve(),
     activeTab: "empty",
     modelVariant: "4ch",
   };
@@ -130,7 +131,9 @@
     $("selScanMode").disabled = !hasSess || !item.processed || lock;
     $("rngContrast").disabled = !hasSess || !item.processed || lock;
     $("btnProcess").disabled = !hasSess || lock;
-    $("btnExportPng").disabled = !hasSess || !item.processed || lock;
+    $("btnRotateLeft").disabled = !hasSess || lock;
+    $("btnRotateRight").disabled = !hasSess || lock;
+    $("btnExportJpg").disabled = !hasSess || !item.processed || lock;
     $("btnExportPdf").disabled = processedCount === 0 || lock;
     $("btnExportZip").classList.toggle("hidden", !isBatch);
     $("btnExportZip").disabled = processedCount === 0 || lock;
@@ -442,6 +445,49 @@
     updateCropNote();
     syncDockControls();
   });
+
+  // --- Rotate 90 degrees (photo and any existing result) ---
+  async function rotateActive(clockwise) {
+    const item = currentItem();
+    if (!item || state.busy) return;
+    clearError();
+    setBusy(true, "Rotating...");
+    try {
+      // A pending output update would otherwise overwrite the rotated result.
+      await state.polishJob;
+      const data = await fetchJson("/api/rotate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ session_id: item.sessionId, clockwise }),
+      });
+      item.origW = data.width;
+      item.origH = data.height;
+      item.origUrl = data.orig_url;
+      item.priorUrl = data.prior_url;
+      item.detectedCorners = data.corners;
+      item.confident = data.confident;
+      if (item.manualCorners) {
+        // Keep TL, TR, BR, BL order: the corner that lands top-left comes first.
+        const [tl, tr, br, bl] = item.manualCorners.map(([x, y]) => (clockwise ? [1 - y, x] : [y, 1 - x]));
+        item.manualCorners = clockwise ? [bl, tl, tr, br] : [tr, br, bl, tl];
+      }
+      if (item.processed) {
+        item.beforeUrl = data.before_url;
+        item.afterUrl = data.after_url;
+        item.outW = data.out_width;
+        item.outH = data.out_height;
+        item.ablation = null;
+      }
+      setStatus(`Rotated 90° ${clockwise ? "right" : "left"}.`);
+    } catch (err) {
+      showError(`Rotate failed: ${err.message}`);
+    } finally {
+      setBusy(false);
+    }
+    selectBatchItem(state.activeIdx);
+  }
+  $("btnRotateLeft").addEventListener("click", () => rotateActive(false));
+  $("btnRotateRight").addEventListener("click", () => rotateActive(true));
 
   function loadCropImage(url, corners) {
     cropSt.loaded = false;
@@ -1071,7 +1117,10 @@
     }
   }
 
-  $("selScanMode").addEventListener("change", applyPolish);
+  function queuePolish() {
+    state.polishJob = Promise.all([state.polishJob, applyPolish()]);
+  }
+  $("selScanMode").addEventListener("change", queuePolish);
 
   // --- Output style chips (mirror the hidden #selScanMode select) ---
   function getSliderLabel(mode) {
@@ -1110,7 +1159,7 @@
     $("lblContrast").textContent = `${val}x`;
     $("rngContrast").setAttribute("aria-valuetext", `${lbl} ${val}x`);
   });
-  $("rngContrast").addEventListener("change", applyPolish);
+  $("rngContrast").addEventListener("change", queuePolish);
 
   function updateMetricsUI(m, t) {
     if (m) {
@@ -1171,7 +1220,7 @@
     }
   }
 
-  $("btnExportPng").addEventListener("click", () => triggerDownload("png", "docshadow_cleaned.png"));
+  $("btnExportJpg").addEventListener("click", () => triggerDownload("jpg", "docshadow_cleaned.jpg"));
   $("btnExportPdf").addEventListener("click", () => {
     const readyCount = state.queue.filter((x) => x.processed).length;
     if (state.queue.length > 1 && readyCount > 1) {
