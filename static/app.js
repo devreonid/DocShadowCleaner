@@ -131,9 +131,9 @@
     $("selScanMode").disabled = !hasSess || !item.processed || lock;
     $("rngContrast").disabled = !hasSess || !item.processed || lock;
     $("btnProcess").disabled = !hasSess || lock;
-    $("btnRotateLeft").disabled = !hasSess || lock;
-    $("btnRotateRight").disabled = !hasSess || lock;
-    $("btnExportJpg").disabled = !hasSess || !item.processed || lock;
+    if ($("btnRotateLeft")) $("btnRotateLeft").disabled = !hasSess || lock;
+    if ($("btnRotateRight")) $("btnRotateRight").disabled = !hasSess || lock;
+    if ($("btnExportJpg")) $("btnExportJpg").disabled = !hasSess || !item.processed || lock;
     $("btnExportPdf").disabled = processedCount === 0 || lock;
     $("btnExportZip").classList.toggle("hidden", !isBatch);
     $("btnExportZip").disabled = processedCount === 0 || lock;
@@ -486,8 +486,8 @@
     }
     selectBatchItem(state.activeIdx);
   }
-  $("btnRotateLeft").addEventListener("click", () => rotateActive(false));
-  $("btnRotateRight").addEventListener("click", () => rotateActive(true));
+  if ($("btnRotateLeft")) $("btnRotateLeft").addEventListener("click", () => rotateActive(false));
+  if ($("btnRotateRight")) $("btnRotateRight").addEventListener("click", () => rotateActive(true));
 
   function loadCropImage(url, corners) {
     cropSt.loaded = false;
@@ -1220,7 +1220,7 @@
     }
   }
 
-  $("btnExportJpg").addEventListener("click", () => triggerDownload("jpg", "docshadow_cleaned.jpg"));
+  if ($("btnExportJpg")) $("btnExportJpg").addEventListener("click", () => triggerDownload("jpg", "docshadow_cleaned.jpg"));
   $("btnExportPdf").addEventListener("click", () => {
     const readyCount = state.queue.filter((x) => x.processed).length;
     if (state.queue.length > 1 && readyCount > 1) {

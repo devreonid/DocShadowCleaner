@@ -203,12 +203,18 @@ def _create_session_from_rgb(rgb: np.ndarray, name: str, upload_bytes: int) -> D
 
 @app.get("/")
 def serve_index():
-    return FileResponse(os.path.join(_STATIC_DIR, "index.html"))
+    return FileResponse(
+        os.path.join(_STATIC_DIR, "index.html"),
+        headers={"Cache-Control": "no-cache"},
+    )
 
 
 @app.get("/scan")
 def serve_scan():
-    return FileResponse(os.path.join(_STATIC_DIR, "scan.html"))
+    return FileResponse(
+        os.path.join(_STATIC_DIR, "scan.html"),
+        headers={"Cache-Control": "no-cache"},
+    )
 
 
 @app.get("/api/health")
